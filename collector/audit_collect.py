@@ -45,7 +45,7 @@ def collect(tokens):
     return res
 
 def relay(path, data=None, method="GET"):
-    req = urllib.request.Request(RELAY + path, data=data, method=method, headers={"x-key": RELAY_KEY, "content-type": "application/json"})
+    req = urllib.request.Request(RELAY + path, data=data, method=method, headers={"x-key": RELAY_KEY, "content-type": "application/json", "user-agent": "Mozilla/5.0 bd-crm"})
     with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
 
 if __name__ == "__main__":
