@@ -16,9 +16,11 @@ def collect(tokens):
         for ex, fu in futs.items():
             try: TK[ex] = fu.result(timeout=120)
             except Exception as e: TK[ex] = {}; print(ex, "tickers failed", str(e)[:60])
+    OUT = {ex: {} for ex in SOURCES}; stop = []  # 15.12: a slow exchange (MEXC from the Mac) keeps what it got instead of being dropped
     def scan(ex):
-        out = {}
+        out = OUT[ex]
         for b in tokens:
+            if stop: break
             r = TK.get(ex, {}).get(b)
             if not r: continue
             try: bids, asks = DEPTH[ex](r["sym"])
@@ -29,10 +31,12 @@ def collect(tokens):
             else: row["nobook"] = True
             out[b] = row
         return ex, out
-    with cf.ThreadPoolExecutor(len(SOURCES)) as pool:
-        done, late = cf.wait([pool.submit(scan, ex) for ex in SOURCES], timeout=1500)
-        SC = dict(fu.result() for fu in done)
-    if late: print("late exchanges:", len(late))
+    pool = cf.ThreadPoolExecutor(len(SOURCES))
+    futs = {pool.submit(scan, ex): ex for ex in SOURCES}
+    done, late = cf.wait(futs, timeout=1500)
+    stop.append(1); pool.shutdown(wait=False)
+    SC = {ex: dict(o) for ex, o in OUT.items()}
+    if late: print("late (partial):", ", ".join(f"{futs[f]} {len(OUT[futs[f]])}" for f in late), flush=True)
     res = {}
     for b in tokens:
         s = {ex: SC[ex][b] for ex in SC if b in SC[ex]}

@@ -1,4 +1,6 @@
 name: audit-collect
+# Scheduled runs on GitHub are often delayed or skipped, so each run collects hourly for ~5.5 hours
+# and then starts the next run itself (workflow_dispatch with GITHUB_TOKEN is allowed). The schedule is a backup.
 on:
   schedule:
     - cron: "7 * * * *"
@@ -6,16 +8,19 @@ on:
 concurrency:
   group: collect
   cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Collect one order book sample
+      - name: Collect hourly order book samples
         env:
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
@@ -23,4 +28,14 @@ jobs:
           cp collector/*.py ~/bd/data/
           echo '{}' > ~/bd/data/exchange_rules.json
           printf '%s' "$RELAY_KEY" > ~/bd/.relay_key
-          python3 -u ~/bd/data/audit_collect.py
+          end=$(( $(date +%s) + 330*60 ))
+          while [ $(( $(date +%s) + 3600 )) -lt $end ]; do
+            start=$(date +%s)
+            python3 -u ~/bd/data/audit_collect.py || echo "sample failed"
+            sleep $(( start + 3600 - $(date +%s) > 0 ? start + 3600 - $(date +%s) : 0 ))
+          done
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run collect.yml -R "${{ github.repository }}"
